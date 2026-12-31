@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wrestling Hopper</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { background-color: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background-color: #0f172a; border: 1px solid #1e293b; border-radius: 1rem; }
+    .input-field { background-color: #020617; border: 1px solid #334155; color: #f8fafc; border-radius: 0.75rem; padding: 0.65rem 0.9rem; width: 100%; font-size: 0.95rem; }
+    .input-field:focus { outline: none; border-color: #f59e0b; }
+    .tab-active { color: #f59e0b; font-weight: 700; }
+    .tab-inactive { color: #94a3b8; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-800 border border-slate-700 text-white px-4 py-2.5 rounded-xl shadow-xl text-sm font-medium max-w-[90vw] text-center"></div>
+
+  <!-- Auth Overlay -->
+  <div id="auth-overlay" class="fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="card w-full max-w-sm p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center font-black text-slate-950 text-lg shadow-lg">WH</div>
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight">Wrestling <span class="text-amber-400">Hopper</span></h1>
+          <p class="text-xs text-slate-400">Crew Event Tracker</p>
+        </div>
+      </div>
+
+      <form id="auth-form" class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">E-Mail</label>
+          <input id="auth-email" type="email" required class="input-field" placeholder="name@example.de" autocomplete="email" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Passwort</label>
+          <input id="auth-password" type="password" required class="input-field" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button id="auth-submit" type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">Einloggen</button>
+      </form>
+      <p id="auth-error" class="text-rose-400 text-xs mt-3 hidden"></p>
+      <p class="text-[11px] text-slate-500 mt-4 text-center">Geschlossene Runde – Zugänge werden durch den Admin angelegt.</p>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-20 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center font-black text-slate-950 text-sm shrink-0">WH</div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-base leading-tight truncate">Wrestling <span class="text-amber-400">Hopper</span></div>
+          <div id="sync-status" class="text-[11px] text-amber-400 leading-tight truncate">Lade...</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="year-filter" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-amber-500">
+          <option value="all">Alle Jahre</option>
+        </select>
+        <button id="btn-sync" title="Synchronisieren" class="p-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-400 hover:bg-slate-800 transition text-sm leading-none">↻</button>
+        <button id="btn-logout" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition">Exit</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- VIEW: STATS -->
+    <section id="view-stats" class="space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="card p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Shows Gesamt</div>
+          <div id="kpi-shows" class="text-4xl font-black mt-2">0</div>
+          <div id="kpi-shows-sub" class="text-xs text-amber-400 mt-1">0 in 2026</div>
+        </div>
+        <div class="card p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Länder</div>
+          <div id="kpi-countries" class="text-4xl font-black mt-2">0</div>
+          <div id="kpi-cities-sub" class="text-xs text-slate-400 mt-1">0 Städte</div>
+        </div>
+        <div class="card p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Kilometer</div>
+          <div id="kpi-km" class="text-4xl font-black mt-2">0</div>
+          <div class="text-xs text-emerald-400 mt-1">Hin &amp; Rückweg</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="card p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ticketkosten</div>
+          <div id="kpi-cost" class="text-3xl font-black mt-2">0 €</div>
+          <div id="kpi-cost-avg" class="text-xs text-slate-400 mt-1">Ø 0,00 € / Show</div>
+        </div>
+        <div class="card p-5 sm:col-span-2 flex flex-col justify-between">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ø Rating</div>
+              <div class="flex items-center gap-2 mt-1">
+                <span id="kpi-rating" class="text-3xl font-black text-amber-400">0.0</span>
+                <span id="kpi-stars" class="text-amber-400/80 text-lg tracking-tight">☆☆☆☆☆</span>
+              </div>
+              <div id="kpi-venues-sub" class="text-xs text-slate-400 mt-1">0 verschiedene Hallen</div>
+            </div>
+            <div class="text-right">
+              <div class="inline-flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold px-3 py-1 rounded-full">🍺 Top Bier-Index</div>
+              <div id="kpi-beer-top" class="text-xs text-slate-400 mt-2">Keine Daten</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div class="font-bold text-sm">👥 Zuschauerschnitt</div>
+            <span id="crowd-count" class="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full">0 Datenpunkte</span>
+          </div>
+          <div id="crowd-avg" class="text-2xl font-black">–</div>
+          <div class="text-xs text-slate-400 mt-1">Ø geschätzte Fans</div>
+          <div class="flex justify-between text-xs text-slate-400 mt-4 pt-3 border-t border-slate-800">
+            <span id="crowd-min">Min: –</span>
+            <span id="crowd-max">Max: –</span>
+          </div>
+        </div>
+
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div class="font-bold text-sm">🍺 Bierpreis-Check</div>
+            <span id="beer-count" class="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full">0 Datenpunkte</span>
+          </div>
+          <div id="beer-avg" class="text-2xl font-black text-amber-400">–</div>
+          <div class="text-xs text-slate-400 mt-1">Ø pro Bier</div>
+          <div class="space-y-1 text-xs mt-4 pt-3 border-t border-slate-800">
+            <div class="flex justify-between"><span class="text-emerald-400">Günstigstes:</span><span id="beer-min">–</span></div>
+            <div class="flex justify-between"><span class="text-rose-400">Teuerstes:</span><span id="beer-max">–</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-5">
+          <div class="font-bold text-sm mb-3">🏆 Top Promotions <span class="text-slate-500 font-normal text-xs">(klickbar)</span></div>
+          <div id="list-promotions" class="space-y-2 text-sm text-slate-400 italic">Noch keine Daten.</div>
+        </div>
+        <div class="card p-5">
+          <div class="font-bold text-sm mb-3">🏟️ Hallen &amp; Städte <span class="text-slate-500 font-normal text-xs">(klickbar)</span></div>
+          <div id="list-venues" class="space-y-2 text-sm text-slate-400 italic">Noch keine Daten.</div>
+        </div>
+        <div class="card p-5">
+          <div class="font-bold text-sm mb-3">🤼 Meistgesehene Wrestler <span class="text-slate-500 font-normal text-xs">(klickbar)</span></div>
+          <div id="list-wrestlers" class="space-y-2 text-sm text-slate-400 italic">Noch keine Daten.</div>
+        </div>
+        <div class="card p-5">
+          <div class="font-bold text-sm mb-3">🔥 Matcharten <span class="text-slate-500 font-normal text-xs">(klickbar)</span></div>
+          <div id="list-matchtypes" class="space-y-2 text-sm text-slate-400 italic">Noch keine Daten.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: SHOWS -->
+    <section id="view-shows" class="hidden space-y-4">
+      <div class="flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
+        <div class="inline-flex bg-slate-900 border border-slate-800 rounded-xl p-1 w-full sm:w-auto">
+          <button id="scope-all" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">Alle Crew-Shows</button>
+          <button id="scope-mine" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition">Nur meine</button>
+        </div>
+        <div class="flex gap-2 w-full sm:w-auto">
+          <input id="search-shows" type="text" placeholder="Suchen (Event, Promotion, Stadt, Wrestler...)" class="input-field !py-1.5 !text-xs flex-1" />
+          <button id="btn-clear-filter" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 text-xs text-slate-300 hover:text-white shrink-0">Reset</button>
+        </div>
+      </div>
+      <div id="shows-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- VIEW: ADD / EDIT -->
+    <section id="view-add" class="hidden">
+      <div class="card p-5 max-w-2xl mx-auto">
+        <h2 id="form-title" class="text-lg font-extrabold mb-1">Neue Show eintragen</h2>
+        <p id="form-subtitle" class="text-xs text-slate-400 mb-4 hidden">Du bearbeitest die gemeinsamen Show-Daten (z. B. fehlende Wrestler). Dein eigener Ticketpreis &amp; Rating bleiben davon unberührt.</p>
+        <form id="show-form" class="space-y-4">
+          <input type="hidden" id="f-id" />
+          <input type="hidden" id="f-owner-id" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Datum *</label>
+              <input id="f-datum" type="date" required class="input-field" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Promotion *</label>
+              <input id="f-promotion" type="text" required list="dl-promotions" class="input-field" placeholder="z. B. Unlimited Wrestling" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Eventname *</label>
+              <input id="f-event" type="text" required class="input-field" placeholder="z. B. IceBreaker 2026" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Halle / Location</label>
+              <input id="f-halle" type="text" list="dl-hallen" class="input-field" placeholder="z. B. The Factory" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Stadt</label>
+              <input id="f-stadt" type="text" list="dl-staedte" class="input-field" placeholder="z. B. Magdeburg" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Land</label>
+              <input id="f-land" type="text" list="dl-laender" class="input-field" placeholder="Deutschland" value="Deutschland" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Bierpreis (€)</label>
+              <input id="f-bier" type="number" step="0.10" min="0" class="input-field" placeholder="4.50" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Zuschauer (geschätzt)</label>
+              <input id="f-zuschauer" type="number" step="1" min="0" class="input-field" placeholder="250" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Wrestler (kommagetrennt)</label>
+              <input id="f-wrestler" type="text" class="input-field" placeholder="z. B. Bobby Gunns, Peter Tihanyi" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Matcharten (kommagetrennt)</label>
+              <input id="f-matchtypes" type="text" class="input-field" placeholder="z. B. Singles, Tag Team, Street Fight" />
+            </div>
+
+            <!-- Persönliche Felder (nur beim eigenen Erstellen/Bearbeiten sichtbar) -->
+            <div id="form-personal-fields" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-800">
+              <div class="sm:col-span-2 text-xs font-semibold text-amber-400">Deine persönlichen Werte</div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Anreise-Art</label>
+                <select id="f-anreise" class="input-field">
+                  <option value="">– bitte wählen –</option>
+                  <option value="Auto / E-Auto">Auto / E-Auto</option>
+                  <option value="Zug / ÖPNV">Zug / ÖPNV</option>
+                  <option value="Bus">Bus</option>
+                  <option value="Flugzeug">Flugzeug</option>
+                  <option value="Sonstiges">Sonstiges</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Kilometer (Hin &amp; Rück)</label>
+                <input id="f-km" type="number" step="1" min="0" class="input-field" placeholder="0" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Ticketpreis (€)</label>
+                <input id="f-preis" type="number" step="0.01" min="0" class="input-field" placeholder="0.00" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Rating (1–5)</label>
+                <input id="f-rating" type="number" step="0.5" min="1" max="5" class="input-field" placeholder="4.5" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs text-slate-400 mb-1">Notizen / Freunde auch dort</label>
+                <textarea id="f-notizen" rows="2" class="input-field" placeholder="Highlights, Sitzplatz, Crew..."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button type="submit" class="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">Speichern</button>
+            <button type="button" id="btn-cancel-edit" class="hidden px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold transition">Abbrechen</button>
+          </div>
+        </form>
+      </div>
+
+      <datalist id="dl-promotions"></datalist>
+      <datalist id="dl-hallen"></datalist>
+      <datalist id="dl-staedte"></datalist>
+      <datalist id="dl-laender"></datalist>
+    </section>
+
+    <!-- VIEW: BACKUP -->
+    <section id="view-backup" class="hidden">
+      <div class="card p-5 max-w-xl mx-auto space-y-4">
+        <h2 class="text-lg font-extrabold">Backup &amp; Daten</h2>
+        <p class="text-xs text-slate-400">Exportiere deine Shows als JSON-Datei oder spiele ein bestehendes Backup direkt in deinen Account ein.</p>
+        <button id="btn-export" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold py-2.5 rounded-xl transition text-sm">JSON Backup exportieren</button>
+        <label class="block w-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-bold py-2.5 rounded-xl transition text-sm text-center cursor-pointer">
+          JSON Backup importieren
+          <input id="input-import" type="file" accept="application/json" class="hidden" />
+        </label>
+        <div id="backup-info" class="text-[11px] text-slate-500 pt-2 border-t border-slate-800">Angemeldet als: –</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detail-modal" class="fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="card w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 relative">
+      <button id="btn-close-modal" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      <div id="detail-content" class="space-y-3 pr-6"></div>
+
+      <!-- Shared Edit Button (für alle Crew-Mitglieder sichtbar) -->
+      <div class="mt-4 pt-4 border-t border-slate-800 flex gap-2">
+        <button id="btn-edit-show" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 rounded-xl text-sm">Show / Wrestler ergänzen</button>
+        <button id="btn-delete-show" class="hidden flex-1 bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold py-2 rounded-xl text-sm">Löschen</button>
+      </div>
+
+      <!-- Crew join/leave + personal overrides for non-owners -->
+      <div id="detail-join-box" class="hidden mt-4 pt-4 border-t border-slate-800 space-y-3"></div>
+
+      <!-- Owner Share Box -->
+      <div id="detail-owner-share" class="hidden mt-4 pt-4 border-t border-slate-800">
+        <label class="block text-[11px] text-slate-400 mb-1">Crew-Mitglied per E-Mail hinzufügen (kein Spam):</label>
+        <div class="flex gap-2">
+          <input id="share-email" type="email" placeholder="freund@mail.de" class="input-field !py-1.5 !text-xs flex-1" />
+          <button id="btn-share-show" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0">Hinzufügen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 z-20 bg-slate-950/95 backdrop-blur-md border-t border-slate-800">
+    <div class="max-w-5xl mx-auto grid grid-cols-4 h-16">
+      <button data-tab="stats" class="nav-btn tab-active flex items-center justify-center text-xs sm:text-sm">Stats</button>
+      <button data-tab="shows" class="nav-btn tab-inactive flex items-center justify-center text-xs sm:text-sm">Shows</button>
+      <button data-tab="add" class="nav-btn tab-inactive flex items-center justify-center text-xs sm:text-sm">+ Eintragen</button>
+      <button data-tab="backup" class="nav-btn tab-inactive flex items-center justify-center text-xs sm:text-sm">Backup</button>
+    </div>
+  </nav>
+
+  <script>
+    const SUPABASE_URL = "https://nfseyqsyfpembpoyocbz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_go6mptHyzowrWFhSDO4V3Q_kCRYD9ax"; // Aus Project Settings -> API einfügen
+    const STORAGE_KEY = "wrestling_hopper_cache_v3";
+    const ATTENDEES_KEY = "wrestling_hopper_attendees_v3";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentUser = null;
+    let shows = [];
+    let myAttendees = {}; // { [show_id]: { ticketpreis, rating, anreise_art, kilometer, notizen } }
+    let currentScope = "all";
+    let activeShowId = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg, duration = 2600) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add("hidden"), duration);
+    }
+
+    function setSyncStatus(text, ok = true) {
+      const el = $("sync-status");
+      el.textContent = text;
+      el.className = `text-[11px] leading-tight truncate ${ok ? "text-emerald-400" : "text-amber-400"}`;
+    }
+
+    function saveCache() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(shows));
+        localStorage.setItem(ATTENDEES_KEY, JSON.stringify(myAttendees));
+      } catch (e) {}
+    }
+
+    function loadCache() {
+      try {
+        const s = localStorage.getItem(STORAGE_KEY);
+        const a = localStorage.getItem(ATTENDEES_KEY);
+        if (s) shows = JSON.parse(s);
+        if (a) myAttendees = JSON.parse(a);
+      } catch (e) {}
+    }
+
+    function normalizeArray(val) {
+      if (Array.isArray(val)) return val.map(x => String(x).trim()).filter(Boolean);
+      if (typeof val === "string") return val.split(",").map(x => x.trim()).filter(Boolean);
+      return [];
+    }
+
+    async function syncFromCloud() {
+      if (!currentUser) return;
+      setSyncStatus("Synchronisiere...", false);
+      try {
+        const [showsRes, attRes] = await Promise.all([
+          sb.from("shows").select("*").order("datum", { ascending: false }),
+          sb.from("show_attendees").select("*").eq("user_id", currentUser.id)
+        ]);
+        if (showsRes.error) throw showsRes.error;
+        if (attRes.error) console.warn("Attendees-Fehler:", attRes.error);
+
+        shows = (showsRes.data || []).map(row => ({
+          ...row,
+          wrestler: normalizeArray(row.wrestler),
+          match_types: normalizeArray(row.match_types),
+          isOwner: row.benutzer_id === currentUser.id
+        }));
+        myAttendees = {};
+        (attRes.data || []).forEach(r => {
+          myAttendees[r.show_id] = {
+            ticketpreis: r.ticketpreis,
+            rating: r.rating,
+            anreise_art: r.anreise_art,
+            kilometer: r.kilometer,
+            notizen: r.notizen
+          };
+        });
+        saveCache();
+        setSyncStatus(`Synced · ${shows.length} Shows`, true);
+      } catch (err) {
+        console.error(err);
+        loadCache();
+        setSyncStatus("Offline / Queue aktiv", false);
+      }
+      populateYearFilter();
+      updateDatalists();
+      renderAll();
+    }
+
+    function isMine(s) {
+      return s.isOwner || Object.prototype.hasOwnProperty.call(myAttendees, s.id);
+    }
+
+    // Liefert für eine Show die persönlichen Werte des aktuellen Users (fällt für Ersteller auf show.* zurück)
+    function effectiveValues(s) {
+      if (s.isOwner) {
+        return {
+          ticketpreis: s.ticketpreis,
+          rating: s.rating,
+          anreise_art: s.anreise_art,
+          kilometer: s.kilometer,
+          notizen: s.notizen
+        };
+      }
+      const a = myAttendees[s.id] || {};
+      return {
+        ticketpreis: a.ticketpreis ?? null,
+        rating: a.rating ?? null,
+        anreise_art: a.anreise_art ?? null,
+        kilometer: a.kilometer ?? null,
+        notizen: a.notizen ?? null
+      };
+    }
+
+    function getFilteredShows(scopeOverride = null) {
+      const year = $("year-filter").value;
+      const scope = scopeOverride || currentScope;
+      return shows.filter(s => {
+        if (year !== "all" && !(s.datum || "").startsWith(year)) return false;
+        if (scope === "mine" && !isMine(s)) return false;
+        return true;
+      });
+    }
+
+    function populateYearFilter() {
+      const sel = $("year-filter");
+      const current = sel.value;
+      const years = [...new Set(shows.map(s => (s.datum || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+      sel.innerHTML = `<option value="all">Alle Jahre</option>` + years.map(y => `<option value="${y}">${y}</option>`).join("");
+      if (years.includes(current)) sel.value = current;
+    }
+
+    function updateDatalists() {
+      const fill = (id, vals) => {
+        $(id).innerHTML = [...new Set(vals.filter(Boolean))].sort().map(v => `<option value="${v.replace(/"/g, "&quot;")}"></option>`).join("");
+      };
+      fill("dl-promotions", shows.map(s => s.promotion));
+      fill("dl-hallen", shows.map(s => s.halle));
+      fill("dl-staedte", shows.map(s => s.stadt));
+      fill("dl-laender", shows.map(s => s.land));
+    }
+
+    function renderBarList(elId, counts, emptyMsg) {
+      const el = $(elId);
+      const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+      if (!entries.length) {
+        el.innerHTML = `<span class="text-slate-400 italic">${emptyMsg}</span>`;
+        return;
+      }
+      const max = entries[0][1];
+      el.innerHTML = entries.map(([label, count]) => `
+        <button type="button" data-filter="${label.replace(/"/g, "&quot;")}" class="filter-chip w-full text-left group">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-200 group-hover:text-amber-400 transition truncate pr-2">${label}</span>
+            <span class="text-slate-400 font-semibold">${count}</span>
+          </div>
+          <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full bg-amber-500 rounded-full" style="width:${Math.max(8, (count / max) * 100)}%"></div>
+          </div>
+        </button>
+      `).join("");
+      el.querySelectorAll(".filter-chip").forEach(btn => {
+        btn.onclick = () => {
+          $("search-shows").value = btn.dataset.filter;
+          $("btn-clear-filter").classList.remove("hidden");
+          switchTab("shows");
+          renderShows();
+        };
+      });
+    }
+
+    function renderStats() {
+      const list = getFilteredShows("mine");
+      const currentYear = String(new Date().getFullYear());
+      const thisYearCount = shows.filter(s => isMine(s) && (s.datum || "").startsWith(currentYear)).length;
+
+      $("kpi-shows").textContent = list.length;
+      $("kpi-shows-sub").textContent = `${thisYearCount} in ${currentYear}`;
+
+      const countries = new Set(list.map(s => (s.land || "").trim()).filter(Boolean));
+      const cities = new Set(list.map(s => (s.stadt || "").trim()).filter(Boolean));
+      $("kpi-countries").textContent = countries.size;
+      $("kpi-cities-sub").textContent = `${cities.size} Städte`;
+
+      const km = list.reduce((sum, s) => sum + (Number(effectiveValues(s).kilometer) || 0), 0);
+      $("kpi-km").textContent = km.toLocaleString("de-DE");
+
+      const costs = list.map(s => Number(effectiveValues(s).ticketpreis) || 0);
+      const totalCost = costs.reduce((a, b) => a + b, 0);
+      $("kpi-cost").textContent = `${totalCost.toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
+      $("kpi-cost-avg").textContent = `Ø ${list.length ? (totalCost / list.length).toFixed(2).replace(".", ",") : "0,00"} € / Show`;
+
+      const ratings = list.map(s => Number(effectiveValues(s).rating)).filter(n => n > 0);
+      const avgRating = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0;
+      $("kpi-rating").textContent = avgRating.toFixed(1);
+      const fullStars = Math.round(avgRating);
+      $("kpi-stars").textContent = "★".repeat(fullStars) + "☆".repeat(5 - fullStars);
+      const venues = new Set(list.map(s => (s.halle || "").trim()).filter(Boolean));
+      $("kpi-venues-sub").textContent = `${venues.size} verschiedene Hallen`;
+
+      const crowds = list.map(s => Number(s.zuschauer)).filter(n => n > 0);
+      $("crowd-count").textContent = `${crowds.length} Datenpunkte`;
+      if (crowds.length) {
+        $("crowd-avg").textContent = Math.round(crowds.reduce((a, b) => a + b, 0) / crowds.length).toLocaleString("de-DE");
+        $("crowd-min").textContent = `Min: ${Math.min(...crowds).toLocaleString("de-DE")}`;
+        $("crowd-max").textContent = `Max: ${Math.max(...crowds).toLocaleString("de-DE")}`;
+      } else {
+        $("crowd-avg").textContent = "–";
+        $("crowd-min").textContent = "Min: –";
+        $("crowd-max").textContent = "Max: –";
+      }
+
+      const beers = list.filter(s => Number(s.bierpreis) > 0).map(s => ({ p: Number(s.bierpreis), name: s.halle || s.eventname }));
+      $("beer-count").textContent = `${beers.length} Datenpunkte`;
+      if (beers.length) {
+        const avgB = beers.reduce((a, b) => a + b.p, 0) / beers.length;
+        const minB = beers.reduce((a, b) => b.p < a.p ? b : a);
+        const maxB = beers.reduce((a, b) => b.p > a.p ? b : a);
+        $("beer-avg").textContent = `${avgB.toFixed(2).replace(".", ",")} €`;
+        $("beer-min").textContent = `${minB.p.toFixed(2).replace(".", ",")} € (${minB.name})`;
+        $("beer-max").textContent = `${maxB.p.toFixed(2).replace(".", ",")} € (${maxB.name})`;
+        $("kpi-beer-top").textContent = `${minB.name} (${minB.p.toFixed(2).replace(".", ",")} €)`;
+      } else {
+        $("beer-avg").textContent = "–";
+        $("beer-min").textContent = "–";
+        $("beer-max").textContent = "–";
+        $("kpi-beer-top").textContent = "Keine Daten";
+      }
+
+      const countBy = (fn) => {
+        const map = {};
+        list.forEach(s => {
+          const vals = fn(s);
+          (Array.isArray(vals) ? vals : [vals]).filter(Boolean).forEach(v => { map[v] = (map[v] || 0) + 1; });
+        });
+        return map;
+      };
+
+      renderBarList("list-promotions", countBy(s => s.promotion), "Noch keine Daten.");
+      renderBarList("list-venues", countBy(s => [s.halle, s.stadt].filter(Boolean).join(" · ")), "Noch keine Daten.");
+      renderBarList("list-wrestlers", countBy(s => s.wrestler), "Noch keine Daten.");
+      renderBarList("list-matchtypes", countBy(s => s.match_types), "Noch keine Daten.");
+    }
+
+    function renderShows() {
+      const q = ($("search-shows").value || "").toLowerCase().trim();
+      const list = getFilteredShows().filter(s => {
+        if (!q) return true;
+        const hay = [s.eventname, s.promotion, s.halle, s.stadt, s.land, ...(s.wrestler || []), ...(s.match_types || []), effectiveValues(s).notizen].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+
+      const el = $("shows-list");
+      if (!list.length) {
+        el.innerHTML = `<div class="card p-8 text-center text-sm text-slate-400 md:col-span-2">Keine Shows gefunden.</div>`;
+        return;
+      }
+
+      el.innerHTML = list.map(s => {
+        const ev = effectiveValues(s);
+        const joined = Object.prototype.hasOwnProperty.call(myAttendees, s.id);
+        const badge = s.isOwner
+          ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Ersteller</span>`
+          : joined
+            ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Dabei</span>`
+            : `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Crew</span>`;
+        return `
+          <button type="button" data-id="${s.id}" class="show-card card p-4 text-left hover:border-amber-500/50 transition flex flex-col gap-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-xs font-semibold text-amber-400 truncate">${s.promotion || "–"}</div>
+              ${badge}
+            </div>
+            <div class="font-bold text-base leading-snug">${s.eventname || "Ohne Titel"}</div>
+            <div class="text-xs text-slate-400">${s.datum || "–"} · ${[s.halle, s.stadt].filter(Boolean).join(", ") || "Ort offen"}</div>
+            <div class="flex flex-wrap gap-2 mt-1 text-[11px] text-slate-300">
+              ${ev.rating ? `<span>⭐ ${ev.rating}</span>` : ""}
+              ${ev.ticketpreis != null ? `<span>🎫 ${Number(ev.ticketpreis).toFixed(2).replace(".", ",")} €</span>` : ""}
+              ${s.bierpreis ? `<span>🍺 ${Number(s.bierpreis).toFixed(2).replace(".", ",")} €</span>` : ""}
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      el.querySelectorAll(".show-card").forEach(btn => {
+        btn.onclick = () => openDetailModal(btn.dataset.id);
+      });
+    }
+
+    function renderAll() {
+      renderStats();
+      renderShows();
+    }
+
+    function openDetailModal(id) {
+      const s = shows.find(x => x.id === id);
+      if (!s) return;
+      activeShowId = s.id;
+      const ev = effectiveValues(s);
+
+      $("detail-content").innerHTML = `
+        <div class="text-xs font-semibold text-amber-400">${s.promotion || "–"}</div>
+        <h3 class="text-xl font-extrabold">${s.eventname || "–"}</h3>
+        <div class="text-sm text-slate-300">${s.datum || "–"} · ${[s.halle, s.stadt, s.land].filter(Boolean).join(", ")}</div>
+        <div class="grid grid-cols-2 gap-2 pt-2 text-xs">
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Dein Rating</span><span class="font-bold text-amber-400">${ev.rating ?? "–"}</span></div>
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Zuschauer</span><span class="font-bold">${s.zuschauer || "–"}</span></div>
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Dein Ticketpreis</span><span class="font-bold">${ev.ticketpreis != null ? Number(ev.ticketpreis).toFixed(2).replace(".", ",") + " €" : "–"}</span></div>
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Bierpreis</span><span class="font-bold">${s.bierpreis ? Number(s.bierpreis).toFixed(2).replace(".", ",") + " €" : "–"}</span></div>
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Deine Anreise</span><span class="font-bold">${ev.anreise_art || "–"}</span></div>
+          <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Deine Kilometer</span><span class="font-bold">${ev.kilometer ?? "–"}</span></div>
+        </div>
+        ${(s.wrestler || []).length ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Wrestler</div><div class="text-xs text-slate-200">${s.wrestler.join(", ")}</div></div>` : ""}
+        ${(s.match_types || []).length ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Matcharten</div><div class="text-xs text-slate-200">${s.match_types.join(", ")}</div></div>` : ""}
+        ${ev.notizen ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Deine Notizen</div><div class="text-xs text-slate-200 whitespace-pre-line">${ev.notizen}</div></div>` : ""}
+      `;
+
+      // Löschen nur für Ersteller, Bearbeiten/Ergänzen für alle
+      $("btn-delete-show").classList.toggle("hidden", !s.isOwner);
+      $("detail-owner-share").classList.toggle("hidden", !s.isOwner);
+
+      // Crew-Teilnahme + persönliche Felder für Nicht-Ersteller
+      const joinBox = $("detail-join-box");
+      joinBox.classList.toggle("hidden", s.isOwner);
+      if (!s.isOwner && currentUser) {
+        const joined = Object.prototype.hasOwnProperty.call(myAttendees, s.id);
+        const a = myAttendees[s.id] || {};
+        if (!joined) {
+          joinBox.innerHTML = `<button type="button" id="btn-toggle-join" class="w-full bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 font-bold py-2.5 rounded-xl text-sm">🙋 Ich war auch bei dieser Show</button>`;
+          $("btn-toggle-join").onclick = async () => {
+            const { error } = await sb.from("show_attendees").insert({ show_id: s.id, user_id: currentUser.id });
+            if (error && error.code !== "23505") { showToast("Fehler: " + error.message); return; }
+            myAttendees[s.id] = { ticketpreis: null, rating: null, anreise_art: null, kilometer: null, notizen: null };
+            saveCache();
+            renderAll();
+            openDetailModal(s.id);
+            showToast("Eingetragen! Jetzt kannst du deinen eigenen Preis ergänzen.");
+          };
+        } else {
+          joinBox.innerHTML = `
+            <div class="text-xs font-semibold text-emerald-400">Deine persönlichen Daten für diese Show</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-0.5">Dein Ticketpreis (€)</label>
+                <input id="p-preis" type="number" step="0.01" min="0" value="${a.ticketpreis ?? ""}" class="input-field !py-1.5 !text-xs" placeholder="z. B. 25.00" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-0.5">Dein Rating (1–5)</label>
+                <input id="p-rating" type="number" step="0.5" min="1" max="5" value="${a.rating ?? ""}" class="input-field !py-1.5 !text-xs" placeholder="4.5" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-0.5">Anreise</label>
+                <select id="p-anreise" class="input-field !py-1.5 !text-xs">
+                  <option value="">– bitte wählen –</option>
+                  <option value="Auto / E-Auto" ${a.anreise_art === "Auto / E-Auto" ? "selected" : ""}>Auto / E-Auto</option>
+                  <option value="Zug / ÖPNV" ${a.anreise_art === "Zug / ÖPNV" ? "selected" : ""}>Zug / ÖPNV</option>
+                  <option value="Bus" ${a.anreise_art === "Bus" ? "selected" : ""}>Bus</option>
+                  <option value="Flugzeug" ${a.anreise_art === "Flugzeug" ? "selected" : ""}>Flugzeug</option>
+                  <option value="Sonstiges" ${a.anreise_art === "Sonstiges" ? "selected" : ""}>Sonstiges</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-0.5">Kilometer</label>
+                <input id="p-km" type="number" step="1" min="0" value="${a.kilometer ?? ""}" class="input-field !py-1.5 !text-xs" placeholder="0" />
+              </div>
+              <div class="col-span-2">
+                <label class="block text-[11px] text-slate-400 mb-0.5">Deine Notizen</label>
+                <input id="p-notizen" type="text" value="${(a.notizen || "").replace(/"/g, "&quot;")}" class="input-field !py-1.5 !text-xs" placeholder="Sitzplatz, Rabatt, Highlights..." />
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="btn-save-personal" class="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 rounded-xl text-xs">Eigene Daten speichern</button>
+              <button type="button" id="btn-toggle-join" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold text-xs">Austragen</button>
+            </div>
+          `;
+          $("btn-save-personal").onclick = async () => {
+            const updates = {
+              ticketpreis: $("p-preis").value !== "" ? Number($("p-preis").value) : null,
+              rating: $("p-rating").value !== "" ? Number($("p-rating").value) : null,
+              anreise_art: $("p-anreise").value || null,
+              kilometer: $("p-km").value !== "" ? Number($("p-km").value) : null,
+              notizen: $("p-notizen").value.trim() || null
+            };
+            const { error } = await sb.from("show_attendees").update(updates).eq("show_id", s.id).eq("user_id", currentUser.id);
+            if (error) { showToast("Fehler: " + error.message); return; }
+            myAttendees[s.id] = updates;
+            saveCache();
+            renderAll();
+            openDetailModal(s.id);
+            showToast("Deine Daten wurden gespeichert!");
+          };
+          $("btn-toggle-join").onclick = async () => {
+            const { error } = await sb.from("show_attendees").delete().eq("show_id", s.id).eq("user_id", currentUser.id);
+            if (error) { showToast("Fehler: " + error.message); return; }
+            delete myAttendees[s.id];
+            saveCache();
+            renderAll();
+            openDetailModal(s.id);
+            showToast("Du wurdest ausgetragen.");
+          };
+        }
+      }
+
+      $("detail-modal").classList.remove("hidden");
+      $("detail-modal").classList.add("flex");
+    }
+
+    function closeDetailModal() {
+      $("detail-modal").classList.add("hidden");
+      $("detail-modal").classList.remove("flex");
+      activeShowId = null;
+    }
+
+    function switchTab(tab) {
+      ["stats", "shows", "add", "backup"].forEach(t => {
+        $("view-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.toggle("tab-active", btn.dataset.tab === tab);
+        btn.classList.toggle("tab-inactive", btn.dataset.tab !== tab);
+      });
+    }
+
+    function resetForm() {
+      $("show-form").reset();
+      $("f-id").value = "";
+      $("f-owner-id").value = "";
+      $("f-land").value = "Deutschland";
+      $("form-title").textContent = "Neue Show eintragen";
+      $("form-subtitle").classList.add("hidden");
+      $("form-personal-fields").classList.remove("hidden");
+      $("btn-cancel-edit").classList.add("hidden");
+    }
+
+    // Event Bindings
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.onclick = () => switchTab(btn.dataset.tab);
+    });
+    $("btn-close-modal").onclick = closeDetailModal;
+    $("detail-modal").onclick = (e) => { if (e.target === $("detail-modal")) closeDetailModal(); };
+    $("year-filter").onchange = renderAll;
+    $("btn-sync").onclick = syncFromCloud;
+    $("search-shows").oninput = () => {
+      $("btn-clear-filter").classList.toggle("hidden", !$("search-shows").value);
+      renderShows();
+    };
+    $("btn-clear-filter").onclick = () => {
+      $("search-shows").value = "";
+      $("btn-clear-filter").classList.add("hidden");
+      renderShows();
+    };
+
+    $("scope-all").onclick = () => {
+      currentScope = "all";
+      $("scope-all").className = "flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition";
+      $("scope-mine").className = "flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+      renderShows();
+    };
+    $("scope-mine").onclick = () => {
+      currentScope = "mine";
+      $("scope-mine").className = "flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition";
+      $("scope-all").className = "flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition";
+      renderShows();
+    };
+
+    $("btn-cancel-edit").onclick = () => { resetForm(); switchTab("shows"); };
+
+    $("btn-edit-show").onclick = () => {
+      const s = shows.find(x => x.id === activeShowId);
+      if (!s) return;
+      $("f-id").value = s.id;
+      $("f-owner-id").value = s.benutzer_id || "";
+      $("f-datum").value = s.datum || "";
+      $("f-promotion").value = s.promotion || "";
+      $("f-event").value = s.eventname || "";
+      $("f-halle").value = s.halle || "";
+      $("f-stadt").value = s.stadt || "";
+      $("f-land").value = s.land || "Deutschland";
+      $("f-bier").value = s.bierpreis ?? "";
+      $("f-zuschauer").value = s.zuschauer ?? "";
+      $("f-wrestler").value = (s.wrestler || []).join(", ");
+      $("f-matchtypes").value = (s.match_types || []).join(", ");
+
+      if (s.isOwner) {
+        $("form-title").textContent = "Show bearbeiten";
+        $("form-subtitle").classList.add("hidden");
+        $("form-personal-fields").classList.remove("hidden");
+        $("f-anreise").value = s.anreise_art || "";
+        $("f-km").value = s.kilometer ?? "";
+        $("f-preis").value = s.ticketpreis ?? "";
+        $("f-rating").value = s.rating ?? "";
+        $("f-notizen").value = s.notizen || "";
+      } else {
+        $("form-title").textContent = "Show / Wrestler ergänzen";
+        $("form-subtitle").classList.remove("hidden");
+        $("form-personal-fields").classList.add("hidden");
+      }
+
+      $("btn-cancel-edit").classList.remove("hidden");
+      closeDetailModal();
+      switchTab("add");
+    };
+
+    $("btn-delete-show").onclick = async () => {
+      if (!activeShowId || !confirm("Diese Show wirklich löschen?")) return;
+      const { error } = await sb.from("shows").delete().eq("id", activeShowId);
+      if (error) { showToast("Fehler: " + error.message); return; }
+      shows = shows.filter(s => s.id !== activeShowId);
+      saveCache();
+      closeDetailModal();
+      renderAll();
+      showToast("Show gelöscht.");
+    };
+
+    $("btn-share-show").onclick = async () => {
+      const email = $("share-email").value.trim();
+      if (!email || !activeShowId) return;
+      const { error } = await sb.rpc("add_show_attendee_by_email", { p_show_id: activeShowId, p_email: email });
+      if (error) { showToast("Fehler: " + error.message); return; }
+      $("share-email").value = "";
+      showToast(`${email} hinzugefügt!`);
+    };
+
+    $("show-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const existingId = $("f-id").value;
+      const ownerId = $("f-owner-id").value || currentUser.id;
+      const isEditingOther = existingId && ownerId !== currentUser.id;
+
+      const sharedPayload = {
+        datum: $("f-datum").value,
+        promotion: $("f-promotion").value.trim(),
+        eventname: $("f-event").value.trim(),
+        halle: $("f-halle").value.trim(),
+        stadt: $("f-stadt").value.trim(),
+        land: $("f-land").value.trim() || "Deutschland",
+        bierpreis: $("f-bier").value ? Number($("f-bier").value) : null,
+        zuschauer: $("f-zuschauer").value ? Number($("f-zuschauer").value) : null,
+        wrestler: normalizeArray($("f-wrestler").value),
+        match_types: normalizeArray($("f-matchtypes").value)
+      };
+
+      let error;
+      if (isEditingOther) {
+        // Nur gemeinsame Felder updaten, damit Preis/Rating/Besitzer des Erstellers unangetastet bleiben
+        ({ error } = await sb.from("shows").update(sharedPayload).eq("id", existingId));
+      } else {
+        const fullPayload = {
+          id: existingId || "show_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+          benutzer_id: currentUser.id,
+          ...sharedPayload,
+          anreise_art: $("f-anreise").value || null,
+          kilometer: $("f-km").value ? Number($("f-km").value) : 0,
+          ticketpreis: $("f-preis").value ? Number($("f-preis").value) : 0,
+          rating: $("f-rating").value ? Number($("f-rating").value) : null,
+          notizen: $("f-notizen").value.trim()
+        };
+        ({ error } = await sb.from("shows").upsert(fullPayload));
+      }
+
+      if (error) { showToast("Speicherfehler: " + error.message); return; }
+      resetForm();
+      await syncFromCloud();
+      switchTab("shows");
+      showToast(isEditingOther ? "Gemeinsame Show-Daten aktualisiert!" : "Show gespeichert!");
+    };
+
+    $("btn-export").onclick = () => {
+      const mine = shows.filter(s => s.isOwner);
+      const blob = new Blob([JSON.stringify(mine, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `wrestling-hopper-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    };
+
+    $("input-import").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file || !currentUser) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const arr = Array.isArray(data) ? data : (data.shows || []);
+        const rows = arr.map(r => ({
+          id: r.id || "show_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+          benutzer_id: currentUser.id,
+          datum: r.datum,
+          promotion: r.promotion || "",
+          eventname: r.eventname || "",
+          halle: r.halle || "",
+          stadt: r.stadt || "",
+          land: r.land || "Deutschland",
+          anreise_art: r.anreise_art || null,
+          kilometer: Number(r.kilometer) || 0,
+          ticketpreis: Number(r.ticketpreis) || 0,
+          bierpreis: r.bierpreis ? Number(r.bierpreis) : null,
+          zuschauer: r.zuschauer ? Number(r.zuschauer) : null,
+          rating: r.rating ? Number(r.rating) : null,
+          wrestler: normalizeArray(r.wrestler),
+          match_types: normalizeArray(r.match_types),
+          notizen: r.notizen || ""
+        }));
+        const { error } = await sb.from("shows").upsert(rows);
+        if (error) throw error;
+        await syncFromCloud();
+        showToast(`${rows.length} Shows importiert!`);
+      } catch (err) {
+        showToast("Import-Fehler: " + err.message);
+      }
+      e.target.value = "";
+    };
+
+    $("auth-form").onsubmit = async (e) => {
+      e.preventDefault();
+      $("auth-error").classList.add("hidden");
+      const { error } = await sb.auth.signInWithPassword({
+        email: $("auth-email").value.trim(),
+        password: $("auth-password").value
+      });
+      if (error) {
+        $("auth-error").textContent = error.message;
+        $("auth-error").classList.remove("hidden");
+      }
+    };
+
+    $("btn-logout").onclick = async () => {
+      await sb.auth.signOut();
+    };
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      $("auth-overlay").classList.toggle("hidden", !!currentUser);
+      $("backup-info").textContent = currentUser ? `Angemeldet als: ${currentUser.email}` : "Nicht angemeldet";
+      if (currentUser) syncFromCloud();
+    });
+  </script>
+</body>
+</html>
