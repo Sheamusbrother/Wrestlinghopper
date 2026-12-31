@@ -888,10 +888,11 @@
         ({ error } = await sb.from("shows").update(sharedPayload).eq("id", existingId));
       } else {
         const fullPayload = {
-          id: existingId || "show_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-          benutzer_id: currentUser.id,
-          ...sharedPayload
-        };
+       id: existingId || "show_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+       benutzer_id: currentUser.id,
+       ...sharedPayload,
+       ticketpreis: $("f-preis").value ? Number($("f-preis").value) : 0
+     };
         ({ error } = await sb.from("shows").upsert(fullPayload));
       }
 
