@@ -232,6 +232,10 @@
               <label class="block text-xs text-slate-400 mb-1">Matcharten (kommagetrennt)</label>
               <input id="f-matchtypes" type="text" class="input-field" placeholder="z. B. Singles, Tag Team, Street Fight" />
             </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Top Match / Highlight Match</label>
+              <input id="f-highlight" type="text" class="input-field" placeholder="z. B. Corey McRae vs. Moodo" />
+            </div>
 
             <!-- Persönliche Felder (nur beim eigenen Erstellen/Bearbeiten sichtbar) -->
             <div id="form-personal-fields" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-800">
@@ -333,7 +337,7 @@
 
   <script>
     const SUPABASE_URL = "https://nfseyqsyfpembpoyocbz.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_go6mptHyzowrWFhSDO4V3Q_kCRYD9ax"; // Aus Project Settings -> API einfügen
+    const SUPABASE_KEY = "sb_publishable_go6mptHyzowrWFhSDO4V3Q_kCRYD9ax";
     const STORAGE_KEY = "wrestling_hopper_cache_v3";
     const ATTENDEES_KEY = "wrestling_hopper_attendees_v3";
 
@@ -545,7 +549,7 @@
         $("crowd-max").textContent = "Max: –";
       }
 
-      const beers = list.filter(s => Number(s.bierpreis) > 0).map(s => ({ p: Number(s.bierpreis), name: s.halle || s.eventname }));
+      const beers = list.filter(s => Number(s.bierpreis) > 0).map(s => ({ p: Number(s.bierpreis), name: s.halle || s.show_name }));
       $("beer-count").textContent = `${beers.length} Datenpunkte`;
       if (beers.length) {
         const avgB = beers.reduce((a, b) => a + b.p, 0) / beers.length;
@@ -581,7 +585,7 @@
       const q = ($("search-shows").value || "").toLowerCase().trim();
       const list = getFilteredShows().filter(s => {
         if (!q) return true;
-        const hay = [s.eventname, s.promotion, s.halle, s.stadt, s.land, ...(s.wrestler || []), ...(s.match_types || []), effectiveValues(s).notizen].join(" ").toLowerCase();
+        const hay = [s.show_name, s.highlight_match, s.promotion, s.halle, s.stadt, s.land, ...(s.wrestler || []), ...(s.match_types || []), effectiveValues(s).notizen].join(" ").toLowerCase();
         return hay.includes(q);
       });
 
@@ -605,7 +609,7 @@
               <div class="text-xs font-semibold text-amber-400 truncate">${s.promotion || "–"}</div>
               ${badge}
             </div>
-            <div class="font-bold text-base leading-snug">${s.eventname || "Ohne Titel"}</div>
+            <div class="font-bold text-base leading-snug">${s.show_name || "Ohne Titel"}</div>
             <div class="text-xs text-slate-400">${s.datum || "–"} · ${[s.halle, s.stadt].filter(Boolean).join(", ") || "Ort offen"}</div>
             <div class="flex flex-wrap gap-2 mt-1 text-[11px] text-slate-300">
               ${ev.rating ? `<span>⭐ ${ev.rating}</span>` : ""}
@@ -634,7 +638,7 @@
 
       $("detail-content").innerHTML = `
         <div class="text-xs font-semibold text-amber-400">${s.promotion || "–"}</div>
-        <h3 class="text-xl font-extrabold">${s.eventname || "–"}</h3>
+        <h3 class="text-xl font-extrabold">${s.show_name || "–"}</h3>
         <div class="text-sm text-slate-300">${s.datum || "–"} · ${[s.halle, s.stadt, s.land].filter(Boolean).join(", ")}</div>
         <div class="grid grid-cols-2 gap-2 pt-2 text-xs">
           <div class="bg-slate-950 rounded-xl p-2.5 border border-slate-800"><span class="text-slate-400 block">Dein Rating</span><span class="font-bold text-amber-400">${ev.rating ?? "–"}</span></div>
@@ -646,6 +650,7 @@
         </div>
         ${(s.wrestler || []).length ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Wrestler</div><div class="text-xs text-slate-200">${s.wrestler.join(", ")}</div></div>` : ""}
         ${(s.match_types || []).length ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Matcharten</div><div class="text-xs text-slate-200">${s.match_types.join(", ")}</div></div>` : ""}
+        ${s.highlight_match ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Top Match</div><div class="text-xs font-semibold text-amber-300">${s.highlight_match}</div></div>` : ""}
         ${ev.notizen ? `<div class="pt-2"><div class="text-xs text-slate-400 mb-1">Deine Notizen</div><div class="text-xs text-slate-200 whitespace-pre-line">${ev.notizen}</div></div>` : ""}
       `;
 
@@ -715,7 +720,7 @@
               kilometer: $("p-km").value !== "" ? Number($("p-km").value) : null,
               notizen: $("p-notizen").value.trim() || null
             };
-            const { error } = await sb.from("show_attendees").update(updates).eq("show_id", s.id).eq("user_id", currentUser.id);
+            const { error } = await sb.from("show_attendees").updates).eq("show_id", s.id).eq("user_id", currentUser.id);
             if (error) { showToast("Fehler: " + error.message); return; }
             myAttendees[s.id] = updates;
             saveCache();
@@ -806,7 +811,7 @@
       $("f-owner-id").value = s.benutzer_id || "";
       $("f-datum").value = s.datum || "";
       $("f-promotion").value = s.promotion || "";
-      $("f-event").value = s.eventname || "";
+      $("f-event").value = s.show_name || "";
       $("f-halle").value = s.halle || "";
       $("f-stadt").value = s.stadt || "";
       $("f-land").value = s.land || "Deutschland";
@@ -814,6 +819,7 @@
       $("f-zuschauer").value = s.zuschauer ?? "";
       $("f-wrestler").value = (s.wrestler || []).join(", ");
       $("f-matchtypes").value = (s.match_types || []).join(", ");
+      $("f-highlight").value = s.highlight_match || "";
 
       if (s.isOwner) {
         $("form-title").textContent = "Show bearbeiten";
@@ -865,14 +871,15 @@
       const sharedPayload = {
         datum: $("f-datum").value,
         promotion: $("f-promotion").value.trim(),
-        eventname: $("f-event").value.trim(),
+        show_name: $("f-event").value.trim(),
         halle: $("f-halle").value.trim(),
         stadt: $("f-stadt").value.trim(),
         land: $("f-land").value.trim() || "Deutschland",
         bierpreis: $("f-bier").value ? Number($("f-bier").value) : null,
         zuschauer: $("f-zuschauer").value ? Number($("f-zuschauer").value) : null,
         wrestler: normalizeArray($("f-wrestler").value),
-        match_types: normalizeArray($("f-matchtypes").value)
+        match_types: normalizeArray($("f-matchtypes").value),
+        highlight_match: $("f-highlight").value.trim() || null
       };
 
       let error;
@@ -921,7 +928,7 @@
           benutzer_id: currentUser.id,
           datum: r.datum,
           promotion: r.promotion || "",
-          eventname: r.eventname || "",
+          show_name: r.show_name || r.eventname || "",
           halle: r.halle || "",
           stadt: r.stadt || "",
           land: r.land || "Deutschland",
@@ -933,6 +940,7 @@
           rating: r.rating ? Number(r.rating) : null,
           wrestler: normalizeArray(r.wrestler),
           match_types: normalizeArray(r.match_types),
+          highlight_match: r.highlight_match || null,
           notizen: r.notizen || ""
         }));
         const { error } = await sb.from("shows").upsert(rows);
