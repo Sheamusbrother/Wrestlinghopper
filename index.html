@@ -720,7 +720,7 @@
               kilometer: $("p-km").value !== "" ? Number($("p-km").value) : null,
               notizen: $("p-notizen").value.trim() || null
             };
-            const { error } = await sb.from("show_attendees").updates).eq("show_id", s.id).eq("user_id", currentUser.id);
+            const { error } = await sb.from("show_attendees").update(updates).eq("show_id", s.id).eq("user_id", currentUser.id);
             if (error) { showToast("Fehler: " + error.message); return; }
             myAttendees[s.id] = updates;
             saveCache();
