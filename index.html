@@ -890,12 +890,7 @@
         const fullPayload = {
           id: existingId || "show_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
           benutzer_id: currentUser.id,
-          ...sharedPayload,
-          anreise_art: $("f-anreise").value || null,
-          kilometer: $("f-km").value ? Number($("f-km").value) : 0,
-          ticketpreis: $("f-preis").value ? Number($("f-preis").value) : 0,
-          rating: $("f-rating").value ? Number($("f-rating").value) : null,
-          notizen: $("f-notizen").value.trim()
+          ...sharedPayload
         };
         ({ error } = await sb.from("shows").upsert(fullPayload));
       }
